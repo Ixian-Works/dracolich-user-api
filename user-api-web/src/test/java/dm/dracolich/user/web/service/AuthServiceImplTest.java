@@ -72,11 +72,11 @@ class AuthServiceImplTest {
 
         @Test
         void success() {
-            var request = new RegisterRequest("new@example.com", "newuser", "password123", "New User");
+            var request = new RegisterRequest("new@example.com", "newuser", "correct horse battery", "New User");
 
             when(userRepository.existsByEmail("new@example.com")).thenReturn(Mono.just(false));
             when(userRepository.existsByUsername("newuser")).thenReturn(Mono.just(false));
-            when(passwordEncoder.encode("password123")).thenReturn("$2a$10$encoded");
+            when(passwordEncoder.encode("correct horse battery")).thenReturn("$2a$10$encoded");
             when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> {
                 UserEntity user = inv.getArgument(0);
                 user.setId("new-id");
@@ -95,7 +95,7 @@ class AuthServiceImplTest {
 
         @Test
         void emailAlreadyTaken_returnsConflict() {
-            var request = new RegisterRequest("taken@example.com", "newuser", "password123", "User");
+            var request = new RegisterRequest("taken@example.com", "newuser", "correct horse battery", "User");
 
             when(userRepository.existsByEmail("taken@example.com")).thenReturn(Mono.just(true));
 
@@ -108,7 +108,7 @@ class AuthServiceImplTest {
 
         @Test
         void usernameAlreadyTaken_returnsConflict() {
-            var request = new RegisterRequest("new@example.com", "taken", "password123", "User");
+            var request = new RegisterRequest("new@example.com", "taken", "correct horse battery", "User");
 
             when(userRepository.existsByEmail("new@example.com")).thenReturn(Mono.just(false));
             when(userRepository.existsByUsername("taken")).thenReturn(Mono.just(true));
@@ -122,7 +122,7 @@ class AuthServiceImplTest {
 
         @Test
         void invalidEmail_returnsBadRequest() {
-            var request = new RegisterRequest("not-an-email", "user", "password123", "User");
+            var request = new RegisterRequest("not-an-email", "user", "correct horse battery", "User");
 
             StepVerifier.create(authService.register(request))
                     .expectErrorMatches(e -> e instanceof ResponseException re
@@ -132,7 +132,7 @@ class AuthServiceImplTest {
 
         @Test
         void nullEmail_returnsBadRequest() {
-            var request = new RegisterRequest(null, "user", "password123", "User");
+            var request = new RegisterRequest(null, "user", "correct horse battery", "User");
 
             StepVerifier.create(authService.register(request))
                     .expectErrorMatches(e -> e instanceof ResponseException re
@@ -152,7 +152,7 @@ class AuthServiceImplTest {
 
         @Test
         void blankUsername_returnsBadRequest() {
-            var request = new RegisterRequest("test@example.com", "  ", "password123", "User");
+            var request = new RegisterRequest("test@example.com", "  ", "correct horse battery", "User");
 
             StepVerifier.create(authService.register(request))
                     .expectErrorMatches(e -> e instanceof ResponseException re
@@ -162,11 +162,11 @@ class AuthServiceImplTest {
 
         @Test
         void emailSendFailure_stillReturnsSuccess() {
-            var request = new RegisterRequest("new@example.com", "newuser", "password123", "User");
+            var request = new RegisterRequest("new@example.com", "newuser", "correct horse battery", "User");
 
             when(userRepository.existsByEmail("new@example.com")).thenReturn(Mono.just(false));
             when(userRepository.existsByUsername("newuser")).thenReturn(Mono.just(false));
-            when(passwordEncoder.encode("password123")).thenReturn("$2a$10$encoded");
+            when(passwordEncoder.encode("correct horse battery")).thenReturn("$2a$10$encoded");
             when(userRepository.save(any(UserEntity.class))).thenAnswer(inv -> {
                 UserEntity user = inv.getArgument(0);
                 user.setId("new-id");
@@ -229,7 +229,7 @@ class AuthServiceImplTest {
         }
 
         @Test
-        void alreadyActiveAccount_returnsBadRequest() {
+        void alreadyActiveAccount_returnsConflictWithItsOwnCode() {
             UserEntity alreadyActive = UserEntity.builder()
                     .id("user-123")
                     .accountStatus(AccountStatusEnum.ACTIVE)
@@ -244,7 +244,8 @@ class AuthServiceImplTest {
 
             StepVerifier.create(authService.confirmAccount("reused-token"))
                     .expectErrorMatches(e -> e instanceof ResponseException re
-                            && re.getHttpStatus() == HttpStatus.BAD_REQUEST)
+                            && re.getHttpStatus() == HttpStatus.CONFLICT
+                            && re.getErrors().getFirst().getError().equals("DMD051"))
                     .verify();
         }
     }

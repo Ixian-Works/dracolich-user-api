@@ -21,6 +21,10 @@ spring:
           auth: true
           starttls:
             enable: true
+          # Milliseconds. Without these a mail server that stops answering holds a thread for good.
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 
 server:
   port: ${PORT:8080}
@@ -34,7 +38,14 @@ jwt:
 
 app:
   confirmation-url: ${CONFIRMATION_URL:https://dev.dracolich.app/dracolich/user/api/v0/auth/confirm}
+  # The app's "Choose a new password" screen; the emailed link adds ?token=
+  password-reset-url: ${PASSWORD_RESET_URL:https://dev.dracolich.app/reset-password}
   from-address: ${MAIL_FROM:no-reply@dracolich.app}
+  accounts:
+    reset-link-lifetime: ${PASSWORD_RESET_LIFETIME:PT30M}
+    email-wait: ${ACCOUNT_EMAIL_WAIT:PT1M}
+    emails-per-day: ${ACCOUNT_EMAILS_PER_DAY:5}
+    unconfirmed-lifetime: ${UNCONFIRMED_ACCOUNT_LIFETIME:P7D}
 
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:}
