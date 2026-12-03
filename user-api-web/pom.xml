@@ -94,6 +94,20 @@
             </exclusions>
         </dependency>
         <!-- Test -->
+        <!-- A real mongod for tests, started without Docker, as in deck-builder and the library. Its
+             MongoDB driver is excluded so the tests use the driver the application runs with. -->
+        <dependency>
+            <groupId>de.flapdoodle.embed</groupId>
+            <artifactId>de.flapdoodle.embed.mongo</artifactId>
+            <version>5.0.0</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.mongodb</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

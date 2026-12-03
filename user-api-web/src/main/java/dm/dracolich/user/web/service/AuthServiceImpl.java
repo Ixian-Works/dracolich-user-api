@@ -23,11 +23,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
 import java.util.Random;
 
@@ -96,6 +92,9 @@ public class AuthServiceImpl implements AuthService {
                 .flatMap(userRepository::findById)
                 .switchIfEmpty(Mono.error(buildException(ErrorCodes.DMD014, HttpStatus.BAD_REQUEST)))
                 .flatMap(user -> {
+                    if (user.getAccountStatus() == AccountStatusEnum.ACTIVE) {
+                        return Mono.error(buildException(ErrorCodes.DMD051, HttpStatus.CONFLICT));
+                    }
                     if (user.getAccountStatus() != AccountStatusEnum.PENDING_CONFIRMATION) {
                         return Mono.error(buildException(ErrorCodes.DMD014, HttpStatus.BAD_REQUEST));
                     }
@@ -128,7 +127,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Mono<AuthResponse> refresh(String refreshToken) {
-        String tokenHash = hashToken(refreshToken);
+        String tokenHash = TokenHash.of(refreshToken);
         return refreshTokenRepository.findByTokenHashAndRevokedFalse(tokenHash)
                 .switchIfEmpty(Mono.error(buildException(ErrorCodes.DMD017, HttpStatus.UNAUTHORIZED)))
                 .flatMap(storedToken -> {
@@ -145,7 +144,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public Mono<String> logout(String refreshToken) {
-        String tokenHash = hashToken(refreshToken);
+        String tokenHash = TokenHash.of(refreshToken);
         return refreshTokenRepository.findByTokenHashAndRevokedFalse(tokenHash)
                 .flatMap(token -> {
                     token.setRevoked(true);
@@ -154,10 +153,15 @@ public class AuthServiceImpl implements AuthService {
                 .thenReturn("Logged out successfully.");
     }
 
+    @Override
+    public Mono<AuthResponse> startSession(UserEntity user) {
+        return issueTokens(user);
+    }
+
     private Mono<AuthResponse> issueTokens(UserEntity user) {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = jwtService.generateRefreshToken();
-        String tokenHash = hashToken(refreshToken);
+        String tokenHash = TokenHash.of(refreshToken);
 
         Instant now = Instant.now();
         RefreshTokenEntity refreshTokenEntity = RefreshTokenEntity.builder()
@@ -176,23 +180,14 @@ public class AuthServiceImpl implements AuthService {
         if (request.email() == null || !EmailValidator.getInstance().isValid(request.email())) {
             return Mono.error(buildException(ErrorCodes.DMD019, HttpStatus.BAD_REQUEST));
         }
-        if (request.password() == null || request.password().length() < 8) {
-            return Mono.error(buildException(ErrorCodes.DMD018, HttpStatus.BAD_REQUEST));
+        String passwordProblem = PasswordRules.problem(request.password());
+        if (passwordProblem != null) {
+            return Mono.error(new ResponseException(passwordProblem, List.of(new ApiError(ErrorCodes.DMD018)), HttpStatus.BAD_REQUEST));
         }
         if (request.username() == null || request.username().isBlank()) {
             return Mono.error(buildException(ErrorCodes.DMD013, HttpStatus.BAD_REQUEST));
         }
         return Mono.empty();
-    }
-
-    private String hashToken(String token) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(token.getBytes(StandardCharsets.UTF_8));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new RuntimeException("SHA-256 not available", e);
-        }
     }
 
     private ResponseException buildException(ErrorCodes errorCode, HttpStatus status) {

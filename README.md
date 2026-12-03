@@ -52,6 +52,11 @@ All configuration is in `user-api-web/src/main/resources/application.yml`. Key e
 | `MAIL_PASSWORD` | _(empty)_ | SMTP password |
 | `MAIL_FROM` | `no-reply@dracolich.app` | From address on confirmation email |
 | `CONFIRMATION_URL` | `https://dev.dracolich.app/dracolich/user/api/v0/auth/confirm` | Email confirmation link base URL |
+| `PASSWORD_RESET_URL` | `https://dev.dracolich.app/reset-password` | The app's "Choose a new password" screen; the emailed link adds `?token=` |
+| `PASSWORD_RESET_LIFETIME` | `PT30M` | How long a reset link works |
+| `ACCOUNT_EMAIL_WAIT` | `PT1M` | Least time between two emails of one kind to one account |
+| `ACCOUNT_EMAILS_PER_DAY` | `5` | Most emails of one kind to one account in a day |
+| `UNCONFIRMED_ACCOUNT_LIFETIME` | `P7D` | An account still unconfirmed this long after it was made is removed |
 | `CORS_ALLOWED_ORIGINS` | _(empty)_ | Allowed CORS origins |
 
 ## Key Generation
@@ -295,6 +300,28 @@ longer exists.
 
 ---
 
+### Passwords and the confirmation email
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /auth/password/forgot` | `{"email"}` | Always 200 with the same sentence. An active account is emailed a reset link |
+| `POST /auth/password/reset` | `{"token", "password"}` | 200. 400 `DMD052` for an unknown, used or expired link, `DMD018` for a refused password (which doesn't use the link up) |
+| `POST /auth/confirm/resend` | `{"email"}` | Always 200 with the same sentence. An unconfirmed account is emailed a new link |
+| `PUT /users/me/password` | `{"currentPassword", "newPassword"}`, with the access token | 200 with new tokens for this device. 400 `DMD053` for a wrong current password, `DMD018` for a refused new one. 401 without a token |
+
+- **The same answer and time for any address.** Forgot and resend answer before looking the address up.
+  The lookup and the email happen afterwards, in the background; a failure is only logged.
+- **A reset or a change ends every session:** every refresh token is deleted and an email says so. An
+  access token already issued works until it expires (15 minutes by default).
+- **Reset links** work once. Only their SHA-256 hash is stored, in `password_resets`.
+- **Email limits** are per account and kind, in `email_limits`.
+- **Passwords** are 8 characters to 72 bytes (BCrypt's limit) and not in `passwords/common.txt`.
+- **Confirming** an account that is already confirmed is 409 `DMD051`.
+- **Unconfirmed accounts** are removed by a partial TTL index on `users`, which covers only
+  `PENDING_CONFIRMATION`, so a confirmed account is never removed.
+
+---
+
 ## Using the Access Token
 
 Include the access token in the `Authorization` header for protected endpoints across all Dracolich services:
@@ -336,6 +363,9 @@ Authorization: Bearer eyJhbGciOiJFUzM4NCIs...
 | DMD018 | Password does not meet minimum requirements |
 | DMD019 | Email address is not valid |
 | DMD020 | Failed to send confirmation email |
+| DMD051 | This account is already confirmed |
+| DMD052 | The password reset link is unknown, used or expired |
+| DMD053 | The current password is wrong |
 
 ## Running Tests
 
