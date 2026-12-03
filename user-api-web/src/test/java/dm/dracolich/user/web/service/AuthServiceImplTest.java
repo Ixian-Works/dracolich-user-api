@@ -5,6 +5,7 @@ import dm.dracolich.user.dto.AccessLevelEnum;
 import dm.dracolich.user.dto.AccountStatusEnum;
 import dm.dracolich.user.dto.auth.LoginRequest;
 import dm.dracolich.user.dto.auth.RegisterRequest;
+import dm.dracolich.user.web.config.JwtConfig;
 import dm.dracolich.user.web.entity.MetadataEntity;
 import dm.dracolich.user.web.entity.RefreshTokenEntity;
 import dm.dracolich.user.web.entity.UserEntity;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -43,11 +45,20 @@ class AuthServiceImplTest {
     private EmailService emailService;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Spy
+    private JwtConfig jwtConfig = lifetimes();
 
     @InjectMocks
     private AuthServiceImpl authService;
 
     private UserEntity activeUser;
+
+    private static JwtConfig lifetimes() {
+        JwtConfig config = new JwtConfig();
+        config.setAccessTokenExpiration(900);
+        config.setRefreshTokenExpiration(604800);
+        return config;
+    }
 
     @BeforeEach
     void setUp() {

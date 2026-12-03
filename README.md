@@ -373,7 +373,9 @@ Authorization: Bearer eyJhbGciOiJFUzM4NCIs...
 mvn test -s ~/.m2/settings-personal.xml
 ```
 
-Coverage is thin — 3 test classes against 31 main classes.
+`AuthFlowTest` starts the whole service on a real port, with an embedded MongoDB, mail that is captured
+and never sent, and keys made for the run: register, confirm, log in, refresh, log out. The first run
+downloads the MongoDB binary into `~/.embedmongo`.
 
 ---
 

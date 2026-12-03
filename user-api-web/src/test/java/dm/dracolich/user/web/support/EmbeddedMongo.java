@@ -11,7 +11,6 @@ import de.flapdoodle.embed.process.io.ProcessOutput;
 import dm.dracolich.user.web.repository.UserRepository;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
 import org.springframework.data.mongodb.repository.config.EnableReactiveMongoRepositories;
 
@@ -24,8 +23,8 @@ public final class EmbeddedMongo {
     private EmbeddedMongo() {
     }
 
-    /** A Spring context with the repositories, on a fresh database. Close it after the test. */
-    public static synchronized AnnotationConfigApplicationContext freshContext() {
+    /** The address of the running mongod, for a test that starts the whole service. */
+    public static synchronized String uri() {
         if (process == null) {
             process = Mongod.instance()
                     .withProcessOutput(Start.to(ProcessOutput.class).initializedWith(ProcessOutput.silent()))
@@ -33,12 +32,22 @@ public final class EmbeddedMongo {
             Runtime.getRuntime().addShutdownHook(new Thread(() -> process.close()));
         }
         var address = process.current().getServerAddress();
-        Config.uri = "mongodb://" + address.getHost() + ":" + address.getPort();
-        Config.database = "user_test_" + (++databaseCounter);
+        return "mongodb://" + address.getHost() + ":" + address.getPort();
+    }
+
+    /** The name of a database no other test uses. */
+    public static synchronized String freshDatabase() {
+        return "user_test_" + (++databaseCounter);
+    }
+
+    /** A Spring context with the repositories, on a fresh database. Close it after the test. */
+    public static synchronized AnnotationConfigApplicationContext freshContext() {
+        Config.uri = uri();
+        Config.database = freshDatabase();
         return new AnnotationConfigApplicationContext(Config.class);
     }
 
-    @Configuration
+    // No @Configuration: a test that starts the whole service would find it and have two of each repository.
     @EnableReactiveMongoRepositories(basePackageClasses = UserRepository.class)
     static class Config {
         static String uri;
