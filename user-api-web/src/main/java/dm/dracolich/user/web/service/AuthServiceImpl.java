@@ -8,6 +8,7 @@ import dm.dracolich.user.dto.ErrorCodes;
 import dm.dracolich.user.dto.auth.AuthResponse;
 import dm.dracolich.user.dto.auth.LoginRequest;
 import dm.dracolich.user.dto.auth.RegisterRequest;
+import dm.dracolich.user.web.config.JwtConfig;
 import dm.dracolich.user.web.entity.MetadataEntity;
 import dm.dracolich.user.web.entity.RefreshTokenEntity;
 import dm.dracolich.user.web.entity.UserEntity;
@@ -37,6 +38,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final JwtConfig jwtConfig;
 
     @Override
     public Mono<String> register(RegisterRequest request) {
@@ -168,12 +170,12 @@ public class AuthServiceImpl implements AuthService {
                 .userId(user.getId())
                 .tokenHash(tokenHash)
                 .issuedAt(now)
-                .expiresAt(now.plusSeconds(604800)) // 7 days
+                .expiresAt(now.plusSeconds(jwtConfig.getRefreshTokenExpiration()))
                 .revoked(false)
                 .build();
 
         return refreshTokenRepository.save(refreshTokenEntity)
-                .thenReturn(new AuthResponse(accessToken, refreshToken, 900L));
+                .thenReturn(new AuthResponse(accessToken, refreshToken, jwtConfig.getAccessTokenExpiration()));
     }
 
     private Mono<Void> validateRegistration(RegisterRequest request) {

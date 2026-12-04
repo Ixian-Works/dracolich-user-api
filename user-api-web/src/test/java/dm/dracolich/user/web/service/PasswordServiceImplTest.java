@@ -10,6 +10,7 @@ import dm.dracolich.user.dto.auth.ForgotPasswordRequest;
 import dm.dracolich.user.dto.auth.LoginRequest;
 import dm.dracolich.user.dto.auth.ResetPasswordRequest;
 import dm.dracolich.user.web.config.AccountSettings;
+import dm.dracolich.user.web.config.JwtConfig;
 import dm.dracolich.user.web.config.MongoIndexConfig;
 import dm.dracolich.user.web.config.SecurityConfig;
 import dm.dracolich.user.web.controller.PasswordController;
@@ -91,7 +92,10 @@ class PasswordServiceImplTest {
         when(jwt.generateConfirmationToken(anyString())).thenReturn("confirm-me");
 
         RefreshTokenRepository refreshTokens = context.getBean(RefreshTokenRepository.class);
-        auth = new AuthServiceImpl(users, refreshTokens, jwt, emails, encoder);
+        JwtConfig lifetimes = new JwtConfig();
+        lifetimes.setAccessTokenExpiration(900);
+        lifetimes.setRefreshTokenExpiration(604800);
+        auth = new AuthServiceImpl(users, refreshTokens, jwt, emails, encoder, lifetimes);
         passwords = service(users);
         JwtTokenValidator validator = token -> token.startsWith("good-")
                 ? Mono.just(Jwts.claims().subject(token.substring(5)).build())
