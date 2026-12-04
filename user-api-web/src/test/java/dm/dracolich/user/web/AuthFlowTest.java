@@ -1,5 +1,6 @@
 package dm.dracolich.user.web;
 
+import dm.dracolich.forge.response.DmdResponse;
 import dm.dracolich.user.web.entity.RefreshTokenEntity;
 import dm.dracolich.user.web.service.EmailService;
 import dm.dracolich.user.web.support.EmbeddedMongo;
@@ -21,7 +22,9 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -104,6 +107,9 @@ class AuthFlowTest {
     private int port;
     @Autowired
     private ReactiveMongoTemplate template;
+    /** The service's own mapper, the one its controllers and its security answers are written with. */
+    @Autowired
+    private ObjectMapper objectMapper;
 
     private WebTestClient client;
     private String username;
@@ -267,5 +273,46 @@ class AuthFlowTest {
                     assertThat(Duration.between(stored.getIssuedAt(), stored.getExpiresAt())).isEqualTo(Duration.ofSeconds(54321));
                     assertThat(stored.getTokenHash()).isNotEqualTo(refreshToken);
                 });
+    }
+
+    /** A call's whole envelope, read back with the service's own mapper. */
+    private DmdResponse<Object> envelope(HttpMethod method, String path, Map<String, String> body, String bearer) {
+        var request = client.method(method).uri(path).contentType(MediaType.APPLICATION_JSON);
+        if (bearer != null) request.header(HttpHeaders.AUTHORIZATION, "Bearer " + bearer);
+        byte[] answer = (body != null ? request.bodyValue(body) : request).exchange()
+                .expectBody().returnResult().getResponseBodyContent();
+        return objectMapper.readValue(answer, new TypeReference<DmdResponse<Object>>() { });
+    }
+
+    /**
+     * Up to forge 8.1.3 the token filter wrote this answer by hand, with no error code and a status that
+     * Jackson 3 doesn't read back.
+     */
+    @Test
+    void aBadTokenIsAFailureWithDmd055_readBackWithTheServicesOwnMapper() {
+        client.get().uri("/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer not.a.token")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"");
+
+        DmdResponse<Object> envelope = envelope(HttpMethod.GET, "/users/me", null, "not.a.token");
+        assertThat(envelope.getSuccess()).isFalse();
+        assertThat(envelope.getHttpStatus()).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+        assertThat(envelope.getErrors()).extracting(e -> e.getError()).containsExactly("DMD055");
+    }
+
+    /** Up to forge 8.1.3 a failure read back from JSON said it had succeeded. */
+    @Test
+    void failuresReadBackAsFailures() {
+        register();
+        confirm();
+
+        DmdResponse<Object> wrongPassword = envelope(HttpMethod.POST, "/auth/login",
+                Map.of("username", username, "password", "not the password"), null);
+        assertThat(wrongPassword.getSuccess()).isFalse();
+        assertThat(wrongPassword.getErrors()).extracting(e -> e.getError()).containsExactly("DMD016");
+
+        // No token at all is answered by this service's own security chain, not by forge's filter.
+        assertThat(envelope(HttpMethod.GET, "/users/me", null, null).getSuccess()).isFalse();
     }
 }
